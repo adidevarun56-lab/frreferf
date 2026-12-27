@@ -117,6 +117,7 @@ button{font:inherit;color:#fff;cursor:pointer;border:0;background:none}
 <div id="phone" class="modal hide"><div class="box"><h2>📱 CONTACTS</h2><div id="chat"></div><div id="contacts"></div><button id="ptrain">🚆 Train timetable and tickets</button><button id="pplane">🎫 Book plane ticket</button><button id="ptaxi">🚕 Call a taxi here</button><button id="prepair">🔧 Repair my car (200 coins)</button><button id="pclose">Close</button></div></div>
 <div id="taxi" class="modal hide"><div class="box"><h2>🚕 WHERE TO?</h2><div id="tlist"></div><button id="tclose">Cancel</button></div></div>
 <div id="sleep">💤 Sleeping...</div>
+<div id="planets" class="modal hide"><div class="box"><h2>🚀 WHICH PLANET?</h2><div id="plist"></div><button id="plclose">Cancel</button></div></div>
 <div id="wardrobe" class="modal hide"><div class="box"><h2>👕 MY DRESSES</h2><div id="dlist"></div><button id="dclose">Close</button></div></div>
 <div id="shop" class="modal hide"><div class="box"><h2>🔫 MAHI ARMS</h2><div id="gmsg"></div><div id="glist"></div><button id="gclose">Close</button></div></div>
 <div id="times" class="modal hide"><div class="box"><h2>🚆 TRAIN TIMETABLE</h2><div id="now"></div><div id="rows"></div><button id="timesclose">Close</button></div></div>
@@ -132,7 +133,7 @@ const T=THREE, rnd=(a,b)=>a+Math.random()*(b-a), clamp=(v,a,b)=>Math.max(a,Math.
 const C=h=>new T.Color(h).convertSRGBToLinear();
 
 /* ---------- saved progress ---------- */
-let save={coins:5000,owned:[0,1,2],car:0,colour:0,snd:true,night:true,hq:true,city:0,dress:0,guns:[],gun:-1,time:'auto'};
+let save={coins:5000,owned:[0,1,2],car:0,colour:0,snd:true,night:true,hq:true,city:0,dress:0,guns:[],gun:-1,time:'auto',rocket:false};
 try{Object.assign(save,JSON.parse(localStorage.getItem('mahiCar')||'{}'))}catch(e){}
 const store=()=>{try{localStorage.setItem('mahiCar',JSON.stringify(save))}catch(e){}};
 
@@ -805,6 +806,9 @@ function makeRoom(type){
 /* what the action button would do right now */
 function nearDoor(){return F.doors.find(d=>Math.hypot(F.mx-d.x,F.mz-d.z)<1.9)}
 function actionName(){
+  if(F.ride==='rocket')return spaceAction();
+  if(nearDesk())return F.build===null?'BUILD ROCKET':'';
+  if(nearRocket()&&save.rocket)return 'BOARD ROCKET';
   if(F.ride==='ship')return F.voyage.phase==='docked'?'GET OFF':'';
   if(!F.inCar&&!F.ride&&!F.room&&!F.balcony){const k=shipReady();if(k)return k==='titanic'?'BOARD TITANIC':'BOARD SHIP'}
   if(F.ride==='train')return !F.trip&&!(F.ticket&&F.ticket.by==='train')&&trainStop()!==undefined?'GET OFF':'';
@@ -1116,7 +1120,7 @@ function drawMap(){
   x.fillStyle='#e8913a';x.fillRect(0,Y(RAILZ)-3,480,6);
   const spot=(wx,wz,col,text)=>{x.fillStyle=col;x.beginPath();x.arc(X(wx),Y(wz),9,0,7);x.fill();if(mapBig){x.fillStyle='#fff';x.font='700 17px Arial';x.textAlign='center';x.fillText(text,X(wx),Y(wz)-13)}};
   for(const s of STOPS)spot(s,RAILZ,'#ff8a1f','STATION');spot(-675,0,'#2fd07a','ISLAND');spot(-335,300,'#ffe08a','BEACH');
-  spot(345,-45,'#b57bff','AIRPORT');spot(HOME.x,HOME.z,'#ff4d4d','HOME');spot(-440,PIERS.titanic.z,'#ffffff','TITANIC');spot(-440,PIERS.star.z,'#6ab8ff','SHIP');spot(TEMPLE.x,TEMPLE.z,'#ff9a3c','TEMPLE');spot(ARMS.x,ARMS.z,'#8fae3c','GUNS');spot(F.x,F.z,'#1fc4ff','CAR');
+  spot(345,-45,'#b57bff','AIRPORT');spot(HOME.x,HOME.z,'#ff4d4d','HOME');spot(-440,PIERS.titanic.z,'#ffffff','TITANIC');spot(-440,PIERS.star.z,'#6ab8ff','SHIP');spot(TEMPLE.x,TEMPLE.z,'#ff9a3c','TEMPLE');spot(ARMS.x,ARMS.z,'#8fae3c','GUNS');spot(PAD.x,PAD.z-35,'#35f0d0','ROCKET');spot(F.x,F.z,'#1fc4ff','CAR');
   const out=F.room&&!F.ride;
   for(const q of F.ranks){x.fillStyle='#ffc400';x.fillRect(X(q.x)-6,Y(q.z)-6,12,12)}
   const px=F.ride==='ship'?F.voyage.ship.position.x:F.ride==='taxi'?F.taxi.x:F.ride==='plane'?F.pl.x:F.ride==='train'?F.tr.x:F.inCar?F.x:out?F.door.x:F.mx,pz=F.ride==='ship'?F.voyage.ship.position.z:F.ride==='taxi'?F.taxi.z:F.ride==='plane'?F.pl.z:F.ride==='train'?RAILZ:F.inCar?F.z:out?F.door.z:F.mz;
@@ -1156,6 +1160,7 @@ function callFriend(i){
 function byeFriend(){const n=FRIENDS[buddy].name;dropBud();$('phone').classList.add('hide');F.flash=`Bye, ${n}!`;F.ft=2}
 function stepBud(dt){
   const b=F.bud;if(!b)return;
+  if(F.ride==='rocket'){if(!F.sp||F.sp.phase!=='walk'&&F.sp.phase!=='rise')b.man.visible=false;b.x=null;return}
   if(F.ride==='ship'){b.x=null;return}
   const man=b.man,scene=F.room?F.room.scene:race;
   if(man.parent!==scene){scene.add(man);b.x=null}
@@ -1225,7 +1230,8 @@ function buildTerminal(flat){
 const PLACES={
   home:{label:'🏠 My House',rank:[-3.5,34],way:[[-3.5,34],[0,0]]},
   station:{label:'🚉 Railway Station',rank:[52,-66.5],way:[[52,-66.5],[0,-70],[0,0]]},
-  airport:{label:'✈ Airport',rank:[312,30],way:[[312,30],[300,0],[0,0]]}};
+  airport:{label:'✈ Airport',rank:[312,30],way:[[312,30],[300,0],[0,0]]},
+  space:{label:'🚀 Space Centre',rank:[73.5,245],way:[[73.5,245],[70,0],[0,0]]}};
 function makeTaxi(){
   const g=makeCar(8,'#ffc400');
   box(1.1,.34,.45,new T.MeshBasicMaterial({color:0xffffff}),0,1.6,.45,g);
@@ -1841,6 +1847,211 @@ function stepHarbour(dt){for(const s of Object.values(F.ships))if(s.away>0){s.aw
 function leaveShip(){
   const z=PIERS[F.voyage.which].z;endVoyage();race.add(F.man);F.mx=-462;F.mz=z;F.mh=-Math.PI/2;F.man.position.set(F.mx,.02,F.mz);F.man.rotation.set(0,F.mh,0);hudMode();placeCamera(1);
 }
+/* ---------- space centre, rocket and planets (you fly as a passenger) ---------- */
+const FACT={x:105,z:245}, PAD={x:105,z:315}, DESK={x:92,z:236};
+const PLANETS={
+  moon:{name:'Moon',icon:'🌕',g:1.6,sky:'#02030a',ground:'#8d8f96',rock:'#6c6e75',ball:'#c9cbd2'},
+  mars:{name:'Mars',icon:'🔴',g:3.7,sky:'#c9805a',ground:'#b4532c',rock:'#7d341d',ball:'#d0603a'},
+  titan:{name:'Titan (moon of Saturn)',icon:'🪐',g:1.35,sky:'#6b5320',ground:'#8a6a2c',rock:'#5a451d',ball:'#e0b45a'}};
+function makeRocket(){
+  const g=new T.Group(),white=std('#f4f6fa',{roughness:.35,metalness:.4,envMap:env}),red=std('#d5211a',{roughness:.45}),dark=std('#23262d',{metalness:.8,roughness:.35});
+  const stage=()=>{const s=new T.Group();g.add(s);return s},s0=stage(),s1=stage(),s2=stage(),s3=stage();
+  for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4,arm=new T.Group();arm.rotation.y=a;s0.add(arm);box(1.8,2.6,.18,red,2.2,2,0,arm);
+    mesh(new T.CylinderGeometry(.35,.6,1,12),dark,Math.cos(a)*.8,.5,Math.sin(a)*.8,s0)}
+  mesh(new T.CylinderGeometry(1.7,1.7,6,24),white,0,4,0,s1);mesh(new T.CylinderGeometry(1.73,1.73,.5,24),red,0,6.6,0,s1);
+  mesh(new T.CylinderGeometry(1.55,1.7,4.6,24),white,0,9.3,0,s2);const n=signMesh('MAHI-1',2.6,.8,'#0b3a66');n.position.set(-1.75,9,0);n.rotation.y=-Math.PI/2;s2.add(n);
+  mesh(new T.ConeGeometry(1.55,3.6,24),red,0,13.4,0,s3);
+  mesh(new T.SphereGeometry(.55,16,12),new T.MeshBasicMaterial({color:0x8fe0ff}),-1.15,10.8,0,s3);
+  const flame=new T.Group();g.add(flame);
+  mesh(new T.ConeGeometry(1.5,6,16),new T.MeshBasicMaterial({color:0xff7a10,transparent:true,opacity:.85}),0,-3,0,flame).rotation.x=Math.PI;
+  mesh(new T.ConeGeometry(.8,4,12),new T.MeshBasicMaterial({color:0xffe37a}),0,-2,0,flame).rotation.x=Math.PI;
+  flame.visible=false;g.userData={stages:[s0,s1,s2,s3],flame};return g;
+}
+function buildSpace(){
+  const p=race,{x,z}=FACT,conc=std('#b9bec7',{roughness:.9}),wall=std('#dfe4ec',{roughness:.6}),blue=std('#1b4f9c',{roughness:.5}),steel=std('#8a94a3',{metalness:.9,roughness:.3,envMap:env}),yellow=std('#ffc81a',{roughness:.5});
+  const slab=(cx,cz,w,d,m)=>{box(w,.06,d,m,cx,.04,cz,p).receiveShadow=true};
+  /* rocket factory: a big hangar, open at the front */
+  slab(x,z,54,48,conc);
+  box(1,15,40,wall,x+25,7.5,z,p);F.walls.push([x+25,z,.5,20]);
+  for(const s of [-1,1]){box(38,15,1,wall,x+6,7.5,z+s*20,p);F.walls.push([x+6,z+s*20,19,.5]);box(38,1.2,1.2,blue,x+6,13,z+s*20,p)}
+  box(39,.6,41,blue,x+6,15.3,z,p);
+  const sign=signMesh('🚀 MAHI SPACE CENTRE',30,3,'#0b1c3a');sign.position.set(x-13.6,17,z);sign.rotation.y=-Math.PI/2;p.add(sign);
+  /* assembly stand, crane, spare parts and engineers */
+  box(8,.5,8,yellow,x+14,.3,z,p);F.walls.push([x+14,z,4,4]);
+  F.buildRocket=makeRocket();F.buildRocket.scale.set(.85,.85,.85);F.buildRocket.position.set(x+14,.55,z);p.add(F.buildRocket);
+  F.buildRocket.userData.stages.forEach(s=>s.visible=false);
+  box(.6,14,.6,yellow,x+14,7,z-11,p);box(.5,.5,11,yellow,x+14,13.9,z-6,p);F.walls.push([x+14,z-11,.4,.4]);
+  F.hook=box(.8,.8,.8,steel,x+14,13,z-1,p);
+  for(let i=0;i<3;i++){const t=mesh(new T.CylinderGeometry(1.2,1.2,7,18),i%2?wall:steel,x+3+i*6,1.25,z+15.5,p);t.rotation.z=Math.PI/2;F.walls.push([x+3+i*6,z+15.5,3.5,1.2])}
+  F.workers=[[8,-6],[9,7],[18,8],[-2,12]].map(([dx,dz],i)=>{const m=makeMan(i%2?'#f39c12':'#ecf0f1','#2c3e50');m.position.set(x+dx,.07,z+dz);m.rotation.y=Math.atan2(dx-14,dz);p.add(m);return m});
+  box(2.4,1.1,1.2,blue,DESK.x,.55,DESK.z,p);box(1.8,1,.1,new T.MeshBasicMaterial({color:0x35d0ff}),DESK.x,1.65,DESK.z,p);F.walls.push([DESK.x,DESK.z,1.2,.6]);
+  const d=signMesh('BUILD DESK',3.4,.7,'#12703a');d.position.set(DESK.x,3,DESK.z);d.rotation.y=-Math.PI/2;p.add(d);
+  /* launch pad */
+  slab(PAD.x,PAD.z,44,44,std('#70757e',{roughness:.95}));
+  mesh(new T.CylinderGeometry(7,8,.8,32),conc,PAD.x,.4,PAD.z,p);F.walls.push([PAD.x,PAD.z,3,3]);
+  for(const s of [-1,1])box(.35,17,.35,std('#d5211a'),PAD.x+7,8.5,PAD.z+s*1.2,p);
+  for(let y=2;y<=16;y+=2.8)box(.2,.2,2.6,steel,PAD.x+7,y,PAD.z,p);
+  box(4.6,.2,.6,steel,PAD.x+4.6,11,PAD.z,p);F.walls.push([PAD.x+7,PAD.z,.4,1.6]);
+  const l=signMesh('LAUNCH PAD',11,1.7,'#a3271a');l.position.set(PAD.x-21,5,PAD.z);l.rotation.y=-Math.PI/2;p.add(l);
+  for(const s of [-1,1]){box(.3,4.4,.3,steel,PAD.x-21,2.2,PAD.z+s*5,p);F.walls.push([PAD.x-21,PAD.z+s*5,.2,.2])}
+  F.rocket=makeRocket();F.rocket.position.set(PAD.x,.8,PAD.z);F.rocket.visible=!!save.rocket;p.add(F.rocket);
+}
+const walking=()=>!F.inCar&&!F.ride&&!F.room&&!F.balcony;
+const nearDesk=()=>walking()&&Math.hypot(F.mx-DESK.x,F.mz-DESK.z)<4;
+const nearRocket=()=>walking()&&Math.hypot(F.mx-PAD.x,F.mz-PAD.z)<9;
+function startBuild(){
+  if(F.build!==null)return;
+  F.build=0;F.part=-1;F.buildRocket.userData.stages.forEach(s=>s.visible=false);F.flash='BUILDING YOUR ROCKET...';F.ft=2.5;audioStart();
+}
+function stepBuild(dt){
+  if(F.build===null)return;
+  F.build+=dt;const n=Math.min(3,Math.floor(F.build/3));
+  F.hook.position.y=13-Math.abs(Math.sin(F.build*Math.PI/3))*5;
+  F.workers.forEach((m,i)=>m.userData.arms[1].rotation.x=1+Math.sin(F.build*8+i)*.6);
+  if(n!==F.part&&F.build<12){F.part=n;F.buildRocket.userData.stages[n].visible=true;beep(300+n*120,.3,.2);F.flash=['ENGINES AND FINS FITTED','FUEL TANK ADDED','UPPER STAGE ADDED','NOSE CONE AND WINDOW ADDED'][n];F.ft=2.5}
+  if(F.build>=12){
+    F.build=null;save.rocket=true;store();F.rocket.visible=true;F.buildRocket.userData.stages.forEach(s=>s.visible=false);
+    F.workers.forEach(m=>m.userData.arms[1].rotation.x=0);F.flash='🚀 ROCKET IS ON THE LAUNCH PAD!';F.ft=5;beep(880,.5,.25);
+  }
+}
+function openPlanets(){
+  for(const k in key)key[k]=false;
+  const list=$('plist');list.innerHTML='';
+  for(const [k,p] of Object.entries(PLANETS)){const b=document.createElement('button');b.textContent=p.icon+' '+p.name;b.onclick=()=>{$('planets').classList.add('hide');boardRocket(k)};list.appendChild(b)}
+  $('planets').classList.remove('hide');
+}
+function boardRocket(dest){
+  if(F.room||F.ride)return;
+  F.ride='rocket';F.outside=false;F.sp={dest,phase:'count',t:5,said:0};F.man.visible=false;F.rocket.visible=true;F.rocket.position.set(PAD.x,.8,PAD.z);
+  for(const k in key)key[k]=false;audioStart();hudMode();rocketCamera(1);
+}
+function ball(scene,r,col,x,y,z){return mesh(new T.SphereGeometry(r,32,24),std(col,{roughness:.9}),x,y,z,scene)}
+function earthBall(scene,r,x,y,z){
+  const tex=canvasTex(256,128,(c,w,h)=>{c.fillStyle='#1c5fc4';c.fillRect(0,0,w,h);c.fillStyle='#2f8f46';for(let i=0;i<26;i++){c.beginPath();c.arc(rnd(0,w),rnd(20,h-20),rnd(6,22),0,7);c.fill()}c.fillStyle='#ffffffb0';for(let i=0;i<30;i++)c.fillRect(rnd(0,w),rnd(0,h),rnd(10,34),3)});
+  return mesh(new T.SphereGeometry(r,32,24),new T.MeshStandardMaterial({map:tex}),x,y,z,scene);
+}
+function addStars(scene){
+  const a=[];for(let i=0;i<700;i++){const u=rnd(-1,1),t=rnd(0,6.283),q=Math.sqrt(1-u*u);a.push(300*q*Math.cos(t),300*u,300*q*Math.sin(t))}
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(a,3));
+  scene.add(new T.Points(geo,new T.PointsMaterial({color:0xffffff,size:1.4,fog:false})));
+}
+function lights(scene){
+  scene.add(new T.HemisphereLight(0xdfe8ff,0x3a3038,.8));
+  const d=new T.DirectionalLight(0xffffff,1.3);d.position.set(20,30,15);scene.add(d);
+}
+function deepSpace(home){
+  const sp=F.sp,scene=new T.Scene();scene.background=C('#02030a');addStars(scene);lights(scene);
+  const p=PLANETS[sp.dest];
+  sp.from=home?ball(scene,9,p.ball,0,-6,14):earthBall(scene,9,0,-6,14);
+  sp.to=home?earthBall(scene,9,0,4,-160):ball(scene,9,p.ball,0,4,-160);
+  sp.ship=makeRocket();sp.ship.scale.set(.5,.5,.5);sp.ship.rotation.x=-Math.PI/2;sp.ship.userData.flame.visible=true;scene.add(sp.ship);
+  F.room={scene,type:'space'};sp.phase=home?'back':'out';sp.t=12;
+  F.flash=home?'FLYING HOME TO EARTH':'FLYING TO '+p.name.toUpperCase();F.ft=4;hudMode();rocketCamera(1);
+}
+function planetScene(){
+  const sp=F.sp,p=PLANETS[sp.dest],scene=new T.Scene();scene.background=C(p.sky);lights(scene);
+  if(sp.dest==='moon')addStars(scene);else scene.fog=new T.Fog(C(p.sky),50,200);
+  const g=mesh(new T.PlaneGeometry(600,600),std(p.ground,{roughness:1}),0,0,0,scene);g.rotation.x=-Math.PI/2;
+  const rock=std(p.rock,{roughness:1,flatShading:true});
+  for(let i=0;i<110;i++){const a=rnd(0,6.283),d=rnd(9,120),s=rnd(.2,d>46?5:.7);mesh(new T.IcosahedronGeometry(s,0),rock,Math.cos(a)*d,s*.3,Math.sin(a)*d,scene)}
+  for(let i=0;i<16;i++){const a=rnd(0,6.283),d=rnd(12,70),c=mesh(new T.TorusGeometry(rnd(1.5,4),.35,8,24),rock,Math.cos(a)*d,0,Math.sin(a)*d,scene);c.rotation.x=-Math.PI/2}
+  if(sp.dest==='moon'){
+    earthBall(scene,9,-55,42,-110);
+    box(.08,3,.08,std('#dddddd'),6,1.5,-4,scene);const f=signMesh('MAHI',1.8,1,'#d5211a');f.position.set(6.95,2.5,-4);scene.add(f);
+  }else if(sp.dest==='mars'){
+    const body=std('#d9d4c8',{metalness:.5});box(2.2,.6,1.4,body,9,.9,-6,scene);box(2.6,.08,1.8,std('#1b3a8a'),9,1.3,-6,scene);box(.1,1.4,.1,body,9.8,1.9,-6,scene);box(.4,.3,.4,body,9.8,2.7,-6,scene);
+    for(const dx of [-.9,0,.9])for(const dz of [-.8,.8])mesh(new T.CylinderGeometry(.35,.35,.25,16),std('#222222'),9+dx,.35,-6+dz,scene).rotation.x=Math.PI/2;
+  }else{
+    ball(scene,16,'#e0c488',40,48,-120);
+    const ring=mesh(new T.RingGeometry(21,32,64),new T.MeshBasicMaterial({color:0xcdb27c,side:T.DoubleSide,transparent:true,opacity:.75,fog:false}),40,48,-120,scene);ring.rotation.x=1.25;ring.rotation.y=.3;
+    const lake=mesh(new T.CircleGeometry(9,40),std('#2a2410',{metalness:.9,roughness:.1}),-18,.03,-14,scene);lake.rotation.x=-Math.PI/2;
+  }
+  sp.lander=makeRocket();sp.lander.position.set(0,40,0);sp.lander.userData.flame.visible=true;scene.add(sp.lander);
+  const gem=new T.MeshBasicMaterial({color:0x35f0d0});
+  sp.gems=Array.from({length:8},(_,i)=>{const a=i*Math.PI/4+rnd(-.3,.3),d=rnd(10,34);return mesh(new T.IcosahedronGeometry(.45,0),gem,Math.cos(a)*d,.8,Math.sin(a)*d,scene)});
+  F.room={scene,type:'space'};sp.phase='landing';sp.t=6;F.flash='LANDING...';F.ft=3;hudMode();rocketCamera(1);
+}
+function spaceSuit(on){
+  if(F.suit){F.suit.parent&&F.suit.parent.remove(F.suit);F.suit=null}
+  if(!on)return;
+  const s=new T.Group(),white=std('#eef1f6',{roughness:.5});
+  mesh(new T.SphereGeometry(.26,20,16),new T.MeshStandardMaterial({color:0xbfe8ff,transparent:true,opacity:.35,roughness:.05}),0,1.75,0,s);
+  box(.4,.6,.22,white,0,1.25,.25,s);mesh(new T.TorusGeometry(.2,.05,8,24),white,0,1.58,0,s).rotation.x=Math.PI/2;
+  F.man.add(s);F.suit=s;
+}
+function spaceAction(){
+  const sp=F.sp;
+  if(sp.phase==='walk')return Math.hypot(F.mx,F.mz)<7?'GO HOME':'';
+  return '';
+}
+function goHome(){if(F.sp.phase!=='walk'||Math.hypot(F.mx,F.mz)>=7)return;spaceSuit(false);F.man.visible=false;F.sp.phase='rise';F.sp.t=5;F.sp.lander.userData.flame.visible=true;F.flash='TAKE OFF!';F.ft=3;for(const k in key)key[k]=false;hudMode()}
+function touchDown(){
+  F.ride=null;F.sp=null;F.room=null;race.add(F.man);F.man.visible=true;
+  F.rocket.userData.flame.visible=false;F.rocket.position.set(PAD.x,.8,PAD.z);
+  F.mx=PAD.x-10;F.mz=PAD.z;F.mh=Math.PI/2;F.man.position.set(F.mx,.02,F.mz);F.man.rotation.set(0,F.mh,0);
+  for(const k in key)key[k]=false;F.flash='WELCOME BACK TO EARTH!';F.ft=4;hudMode();placeCamera(1);
+}
+function stepRocket(dt,now){
+  const sp=F.sp,p=PLANETS[sp.dest];sp.t-=dt;F.ft-=dt;
+  const flick=m=>{const s=.85+Math.sin(now*40)*.15;m.userData.flame.scale.set(s,1.1+Math.sin(now*31)*.2,s)};
+  let info='Launch pad';
+  if(sp.phase==='count'){
+    const n=Math.ceil(sp.t);if(n!==sp.said&&n>0){sp.said=n;beep(600,.2,.2);F.flash='LAUNCH IN '+n;F.ft=1.1}
+    if(sp.t<=0){sp.phase='lift';sp.t=8;F.rocket.userData.flame.visible=true;F.flash='🚀 LIFT OFF!';F.ft=4;beep(60,2,.5)}
+  }else if(sp.phase==='lift'){
+    const e=8-sp.t;F.rocket.position.y=.8+e*e*3.2;flick(F.rocket);
+    const sky=C(race.userData.daySky).lerp(C('#02030a'),clamp(e/7,0,1));race.background.copy(sky);race.fog.color.copy(sky);
+    info='Height '+Math.round(F.rocket.position.y)+' m';
+    if(sp.t<=0){F.rocket.userData.flame.visible=false;deepSpace(false)}
+  }else if(sp.phase==='out'||sp.phase==='back'){
+    const k=clamp(1-sp.t/12,0,1);
+    sp.from.position.set(0,-6-k*40,14+k*150);sp.to.position.set(0,4-k*14,-160+k*140);
+    sp.from.rotation.y+=dt*.1;sp.to.rotation.y+=dt*.1;
+    sp.ship.position.y=Math.sin(now*2)*.15;flick(sp.ship);
+    info=(sp.phase==='out'?'Flying to '+p.name:'Flying home')+'  •  '+Math.round(k*100)+'%';
+    if(sp.t<=0){if(sp.phase==='out')planetScene();else{sp.phase='descend';sp.t=7;F.room=null;F.rocket.userData.flame.visible=true;F.rocket.position.y=160;F.flash='BACK OVER EARTH';F.ft=3;hudMode();rocketCamera(1)}}
+  }else if(sp.phase==='landing'){
+    const k=clamp(sp.t/6,0,1);sp.lander.position.y=k*k*40;flick(sp.lander);info=p.name;
+    if(sp.t<=0){
+      sp.phase='walk';sp.vy=0;sp.y=0;sp.lander.userData.flame.visible=false;
+      F.room.scene.add(F.man);F.man.visible=true;F.mx=0;F.mz=5;F.mh=Math.PI*0;spaceSuit(true);
+      if(F.bud){F.room.scene.add(F.bud.man);F.bud.man.visible=true}
+      F.flash='WELCOME TO '+p.name.toUpperCase()+'! COLLECT THE CRYSTALS';F.ft=5;hudMode();
+    }
+  }else if(sp.phase==='walk'){
+    const turn=(key.L?1:0)-(key.R?1:0),v=key.G?3.6:key.B?-2:0;
+    F.mh+=turn*2.6*dt;
+    const x=F.mx-Math.sin(F.mh)*v*dt,z=F.mz-Math.cos(F.mh)*v*dt;
+    if(Math.hypot(x,z)<45&&Math.hypot(x,z)>2.4){F.mx=x;F.mz=z}
+    /* low gravity jumps */
+    if(key.N&&sp.y===0){sp.vy=3.4;beep(420,.15,.1)}
+    if(sp.y>0||sp.vy>0){sp.vy-=p.g*dt;sp.y+=sp.vy*dt;if(sp.y<=0){sp.y=0;sp.vy=0}}
+    F.step+=Math.abs(v)*dt*2.2;const swing=v&&!sp.y?Math.sin(F.step)*.5:0;
+    F.man.position.set(F.mx,.02+sp.y,F.mz);F.man.rotation.set(0,F.mh,0);
+    F.man.userData.legs.forEach((l,i)=>l.rotation.x=i?-swing:swing);F.man.userData.arms.forEach((a,i)=>a.rotation.x=i?swing:-swing);
+    if(F.bud){F.bud.man.position.set(F.mx+1.3,.02+sp.y*.7,F.mz+.6);F.bud.man.rotation.set(0,F.mh,0)}
+    sp.gems=sp.gems.filter(g=>{g.rotation.y+=dt*2;if(Math.hypot(F.mx-g.position.x,F.mz-g.position.z)>1.3)return true;g.parent.remove(g);save.coins+=25;store();beep(990,.2,.2);F.flash='💎 +25 COINS';F.ft=2;return false});
+    info=p.name+'  •  crystals '+(8-sp.gems.length)+'/8  •  rocket '+Math.round(Math.hypot(F.mx,F.mz))+' m';
+  }else if(sp.phase==='rise'){
+    const e=5-sp.t;sp.lander.position.y=e*e*3;flick(sp.lander);info='Leaving '+p.name;
+    if(sp.t<=0){if(F.bud)F.bud.man.visible=false;deepSpace(true)}
+  }else if(sp.phase==='descend'){
+    const k=clamp(sp.t/7,0,1);F.rocket.position.y=.8+k*k*160;flick(F.rocket);info='Landing  •  height '+Math.round(F.rocket.position.y)+' m';
+    applyTime(0);
+    if(sp.t<=0){touchDown();return}
+  }
+  rocketCamera(Math.min(1,dt*5));
+  $('msg').textContent=F.ft>0?F.flash:'';
+  $('info').textContent='🚀 '+info;
+  showAction();
+}
+function rocketCamera(k){
+  const sp=F.sp,c=camera.position,go=(x,y,z,lx,ly,lz)=>{c.x+=(x-c.x)*k;c.y+=(y-c.y)*k;c.z+=(z-c.z)*k;camera.lookAt(lx,ly,lz)};
+  if(sp.phase==='count'||sp.phase==='lift'||sp.phase==='descend'){const y=F.rocket.position.y;go(PAD.x-34,9+y*.75,PAD.z-22,PAD.x,y+7,PAD.z)}
+  else if(sp.phase==='out'||sp.phase==='back')go(13,5,14,0,0,-6);
+  else if(sp.phase==='landing'||sp.phase==='rise'){const y=sp.lander.position.y;go(22,8+y*.6,24,0,y+6,0)}
+  else{const fx=-Math.sin(F.mh),fz=-Math.cos(F.mh);go(F.mx-fx*7,4.2+sp.y,F.mz-fz*7,F.mx+fx*3,1.4+sp.y,F.mz+fz*3)}
+}
 function buildCity(n){
   const c=CITIES[n],night=save.time==='night';
   race=new T.Scene();race.userData.glow=[];F.walls=[];
@@ -1860,6 +2071,7 @@ function buildCity(n){
   for(let i=-4;i<4;i++)for(let j=-4;j<9;j++){
     if(j===-2)continue; /* railway runs here */
     if(c.mark&&i===-1&&j===0)continue;
+    if(i===1&&(j===3||j===4))continue; /* space centre */
     if(i===1&&(j===0||j===1)){flat(BLOCK,BLOCK,walk,i*GAP+35,.02,j*GAP+35);continue} /* temple and gun shop */
     const bx=i*GAP+35,bz=j*GAP+35,park=!(i===0&&j===0)&&Math.random()<c.trees*.5;
     flat(BLOCK,BLOCK,park?std('#3f7a30',{roughness:1}):walk,bx,.02,bz);
@@ -1898,11 +2110,11 @@ function buildCity(n){
   instanced(new T.CylinderGeometry(.09,.14,6,8),std('#59606b'),poles);
   const lampMat=new T.MeshBasicMaterial({color:0xdddddd});race.userData.lamps=lampMat;
   instanced(new T.SphereGeometry(.35,10,8),lampMat,lamps);
-  buildTravel(flat);buildCoast(flat);buildAirfield(flat);buildHarbour();buildLine(flat);buildTemple();buildArms();buildSkyTraffic();addWaiting();buildBoard();F.taxi=null;buildTaxis();if(c.mark)buildLandmark(c.mark);
+  buildTravel(flat);buildCoast(flat);buildAirfield(flat);buildHarbour();buildLine(flat);buildTemple();buildArms();buildSpace();buildSkyTraffic();addWaiting();buildBoard();F.taxi=null;buildTaxis();if(c.mark)buildLandmark(c.mark);
   if(c.sign){const s=signMesh(c.sign+'  '+c.name.toUpperCase(),24,3,'#12703a');s.position.set(-35,5,7.6);s.rotation.y=Math.PI;race.add(s);const s2=s.clone();s2.rotation.y=0;s2.position.z=7.7;race.add(s2)}if(c.kerala)buildHouseboats();
 }
 function startFree(arrive){
-  audioStart();clearWorld();F={voyage:null,ships:null,step:0,ticket:null,gone:null,gun:null,cool:0,aim:0,shotT:0,hornT:0,dmg:0,wanted:0,cops:[],caught:0,lost:0,crashT:0,fixed:null,ride:null,walls:[],doors:[],rooms:{},room:null,door:null,traffic:[],inCar:false,x:3.5,z:21,h:0,v:0,steer:0,man:null,mx:0,mz:0,mh:0,step:0,flash:'',ft:0,hit:0};
+  audioStart();clearWorld();F={voyage:null,build:null,sp:null,suit:null,ships:null,step:0,ticket:null,gone:null,gun:null,cool:0,aim:0,shotT:0,hornT:0,dmg:0,wanted:0,cops:[],caught:0,lost:0,crashT:0,fixed:null,ride:null,walls:[],doors:[],rooms:{},room:null,door:null,traffic:[],inCar:false,x:3.5,z:21,h:0,v:0,steer:0,man:null,mx:0,mz:0,mh:0,step:0,flash:'',ft:0,hit:0};
   buildCity(save.city);
   player=makeCar(save.car,COLOURS[save.colour]);race.add(player);
   F.man=dressUp();race.add(F.man);holdGun();addSmoke();$('stars').textContent='';
@@ -1914,7 +2126,7 @@ function startFree(arrive){
   }
   for(const k in key)key[k]=false;
   camMode=0;if(!arrive)clock=0;applyTime(0);state='free';
-  for(const id of ['menu','result','city','phone','taxi','wardrobe','shop','times'])$(id).classList.add('hide');
+  for(const id of ['menu','result','city','phone','taxi','wardrobe','shop','times','planets'])$(id).classList.add('hide');
   $('hud').classList.remove('hide');hudMode();
   goInside(F.doors.find(d=>d.type==='home'));F.mz=1;F.mh=Math.PI;
   F.flash='WELCOME HOME';F.ft=2.5;
@@ -1944,12 +2156,16 @@ function hudMode(){
   if(fly&&!inside){$('G').textContent='FASTER';$('B').textContent='DOWN';$('N').textContent='UP'}
   for(const id of ['L','R','G','B'])if(inside&&F.outside)$(id).classList.add('hide');
   if(inside){$('G').textContent='▲';$('B').textContent='▼';$('N').classList.add('hide');$('speedo').classList.add('hide')}
+  const space=free&&F.ride==='rocket';
+  for(const id of ['P','map','ticket'])if(space)$(id).classList.add('hide');
+  if(space){const walk=F.sp.phase==='walk';for(const id of ['L','R','G','B','N'])$(id).classList.toggle('hide',!walk);$('N').textContent='JUMP';$('speedo').classList.add('hide')}
   if(free)showAction();
 }
 function showAction(){const n=actionName();$('E').textContent=n;$('E').classList.toggle('hide',!n)}
 const nearCar=()=>Math.hypot(F.mx-F.x,F.mz-F.z)<4;
 function toggleCar(){
   if(state!=='free')return;
+  if(F.ride==='rocket'){goHome();return}
   if(F.ride==='ship'){if(F.voyage.phase==='docked')leaveShip();return}
   if(F.ride){const n=actionName();if(n==='GET OFF')getOff();else if(n==='LAND')autoLand();return}
   if(F.inCar){
@@ -1959,6 +2175,8 @@ function toggleCar(){
     F.inCar=false;F.v=0;F.mx=spot[0];F.mz=spot[1];F.mh=F.h;F.man.visible=true;
   }else{
     const n=actionName();
+    if(n==='BUILD ROCKET')return startBuild();
+    if(n==='BOARD ROCKET')return openPlanets();
     if(n==='SLEEP')return sleep();
     if(n==='CHANGE DRESS')return openWardrobe();
     if(n==='RING BELL')return ringBell();
@@ -1981,6 +2199,7 @@ function toggleCar(){
   beep(300,.12,.2);hudMode();
 }
 function placeCamera(k){
+  if(F.ride==='rocket'){rocketCamera(k);return}
   if(F.ride==='ship'){shipCamera(k);return}
   if(F.ride==='plane'&&F.outside){const q=F.pl,rx=Math.cos(q.h),rz=-Math.sin(q.h),fx=-Math.sin(q.h),fz=-Math.cos(q.h);
     camera.position.x+=(q.x+rx*24+fx*6-camera.position.x)*k;camera.position.y+=(q.y+8-camera.position.y)*k;camera.position.z+=(q.z+rz*24+fz*6-camera.position.z)*k;camera.lookAt(q.x,q.y+2.5,q.z);return}
@@ -2005,7 +2224,8 @@ function placeCamera(k){
   camera.lookAt(x+fx*3,F.inCar?.9:1.3,z+fz*3);
 }
 function stepFree(dt,now){
-  applyTime(dt);
+  if(F.ride==='rocket'){stepRocket(dt,now);return}
+  applyTime(dt);stepBuild(dt);
   const car=CARS[save.car],turn=(key.L?1:0)-(key.R?1:0);
   let gas=false;F.hit-=dt;
   stepTrain(dt);F.crashT-=dt;stepPolice(dt,now);stepSmoke(now);if(F.room&&!F.ride&&F.wanted)F.wanted=Math.max(0,F.wanted-dt*.25);
@@ -2139,6 +2359,7 @@ function initUI(){
   $('pclose').onclick=()=>$('phone').classList.add('hide');
   $('ptaxi').onclick=callTaxi;
   for(const by of ['train','plane'])$('p'+by).onclick=()=>{$('phone').classList.add('hide');openCities(true,by)};$('prepair').onclick=phoneRepair;$('tclose').onclick=()=>$('taxi').classList.add('hide');
+  $('plclose').onclick=()=>$('planets').classList.add('hide');
   $('dclose').onclick=()=>$('wardrobe').classList.add('hide');
   $('gclose').onclick=()=>$('shop').classList.add('hide');
   $('D').onclick=e=>{openWardrobe();e.currentTarget.blur()};
