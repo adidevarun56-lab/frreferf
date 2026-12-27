@@ -1,0 +1,27 @@
+plugins { id "com.android.application" }
+
+android {
+    namespace "com.mahi.carsim"
+    compileSdk 34
+    defaultConfig {
+        applicationId "com.mahi.carsim"
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+}
+
+// Downloads the 3D engine once, so the installed game works without internet.
+tasks.register("fetchThree") {
+    def out = file("src/main/assets/three.min.js")
+    doLast {
+        out.parentFile.mkdirs()
+        if (!out.exists()) {
+            out.bytes = new URL("https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js").bytes
+        }
+    }
+}
+tasks.configureEach { t ->
+    if (t.name == "preBuild") t.dependsOn "fetchThree"
+}
